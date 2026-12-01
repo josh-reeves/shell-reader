@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Runtime.InteropServices;
+using System.Text;
 using ShellReader.Interfaces;
 
 namespace ShellReader;
@@ -205,7 +206,8 @@ public class Terminal : IConsole
 
     private readonly TextCursor cursor;
 
-    private string buffer;
+    private StringBuilder buffer;
+            char[] screenBuffer;
 
     #endregion
 
@@ -213,10 +215,11 @@ public class Terminal : IConsole
     public Terminal()
     {
         cursor = new TextCursor(this);
-        buffer = string.Empty;
+        buffer = new();
 
         BufferWidth = Console.WindowWidth;
-
+        screenBuffer = new char[BufferWidth * (Console.WindowHeight - 1)];
+    
     }
 
     #endregion
@@ -229,22 +232,22 @@ public class Terminal : IConsole
         get => buffer;
 
         set
-        {
-            if (value is not string str)
-            {
-                return;
-
-            }
-
-            int lengthDiff = buffer.Length - str.Length;
-            
-            buffer = str;
+        {   
+            int lengthDiff = ((StringBuilder)value).Length - buffer.Length;
 
             (int row, int col) = (Cursor.Row, Cursor.Column);
 
+            buffer = (StringBuilder)value;
+            Array.Clear(screenBuffer);
+
+            int screenIndex = cursor.Index - (cursor.Index % screenBuffer.Length);
+            buffer.CopyTo(screenIndex, screenBuffer, Math.Min(screenBuffer.Length - 5, buffer.Length));
+
             Cursor.SetPosition(1, 1);
 
-            Console.WriteLine(buffer + new string(' ', Math.Max(lengthDiff, 0) + 1));
+            Console.Out.WriteLine(screenBuffer);
+
+            buffer.Length -= lengthDiff;
 
             Cursor.SetPosition(row, col);
 
@@ -637,7 +640,7 @@ public class Terminal : IConsole
         {
             terminal.Write($"{escapePrefix}K");
         
-            terminal.Buffer = terminal.buffer.Remove(Index);
+            terminal.Buffer = terminal.buffer.Remove(Index, terminal.buffer.Length - Index);
         
         } 
 
@@ -645,7 +648,7 @@ public class Terminal : IConsole
         {
             terminal.Write($"{escapePrefix}2J");
 
-            terminal.buffer = string.Empty;
+            terminal.Buffer = terminal.buffer.Clear();
 
         }
 
@@ -691,7 +694,7 @@ public class Terminal : IConsole
              *  the indexes: */
             Row = 1;
             Column = 1;
-            terminal.buffer = string.Empty;
+            terminal.buffer.Clear();
 
             startingRow = GetAbsolutePosition().row;
 
