@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Runtime.InteropServices;
-using System.Text;
 using ShellReader.Interfaces;
 
 namespace ShellReader;
@@ -145,17 +144,10 @@ public class ShellReader : IShellReader
     public string? Read(string? prompt = null, bool isPassword = false)
     {
         string? input = string.Empty;
-        string       temp = Prompt;
 
         IsPassword = isPassword;
 
-        if (prompt is not null)
-        {
-            Prompt = prompt;
-
-        }
-
-        Terminal.Write(Prompt);
+        Terminal.Write(prompt ?? Prompt);
 
         IsReading = true;
 
@@ -185,8 +177,6 @@ public class ShellReader : IShellReader
 
         Terminal.WriteLine();
 
-        Prompt = temp;
-
         return input;
 
     }
@@ -206,8 +196,7 @@ public class Terminal : IConsole
 
     private readonly TextCursor cursor;
 
-    private StringBuilder buffer;
-            char[] screenBuffer;
+    private string buffer;
 
     #endregion
 
@@ -215,11 +204,10 @@ public class Terminal : IConsole
     public Terminal()
     {
         cursor = new TextCursor(this);
-        buffer = new();
+        buffer = string.Empty;
 
         BufferWidth = Console.WindowWidth;
-        screenBuffer = new char[BufferWidth * (Console.WindowHeight - 1)];
-    
+
     }
 
     #endregion
@@ -232,24 +220,18 @@ public class Terminal : IConsole
         get => buffer;
 
         set
-        {   
-            int lengthDiff = ((StringBuilder)value).Length - buffer.Length;
+        {
+            if (value is not string str)
+            {
+                return;
 
-            (int row, int col) = (Cursor.Row, Cursor.Column);
+            }
 
-            buffer = (StringBuilder)value;
-            Array.Clear(screenBuffer);
+            int offset = Math.Max(buffer.Length - str.Length, 0);
+            
+            buffer = str;
 
-            int screenIndex = cursor.Index - (cursor.Index % screenBuffer.Length);
-            buffer.CopyTo(screenIndex, screenBuffer, Math.Min(screenBuffer.Length - 5, buffer.Length));
-
-            Cursor.SetPosition(1, 1);
-
-            Console.Out.WriteLine(screenBuffer);
-
-            buffer.Length -= lengthDiff;
-
-            Cursor.SetPosition(row, col);
+            Console.Write(buffer[cursor.Index..] + new string(' ', offset + 1));
 
         }
 
@@ -268,9 +250,6 @@ public class Terminal : IConsole
 
     [DllImport("libc", EntryPoint = "read")]
     private static extern IntPtr Read(int fd, out byte buf, UIntPtr count);
-
-    private void RefreshBuffer()
-        => Buffer = buffer;
 
     public virtual ConsoleKeyInfo ReadKey(bool intercept = false) 
         => Console.ReadKey(intercept);
@@ -312,11 +291,17 @@ public class Terminal : IConsole
 
         private bool isVirtual;
         private int startingRow;
-        private string escapePrefix => $"{Escape}[";
+
+        private Terminal terminal;
 
         private (int row, int col) virtualCursor;
 
-        private Terminal terminal;
+        /* When the cursor moves to the end of the last line, the console
+         *  scrolls to make room for the new line. Padding the buffer length by
+         *  1 preempts this behavior and ensures that the cursor is positioned 
+         *  correctly: */
+        private int endingRow => startingRow + (terminal.buffer.Length + 1) / terminal.BufferWidth;
+        private string escapePrefix => $"{Escape}[";
 
         #endregion
 
@@ -358,7 +343,7 @@ public class Terminal : IConsole
 
                 if (virtualCursor.col > terminal.BufferWidth)
                 {
-                    virtualCursor.row += 1;
+                    Row += 1;
 
                     virtualCursor.col -= terminal.BufferWidth;
 
@@ -372,7 +357,17 @@ public class Terminal : IConsole
         { 
             get => virtualCursor.row; 
 
-            private set => virtualCursor.row = value;
+            private set
+            {
+                virtualCursor.row = value;
+
+                if (endingRow > Console.WindowHeight)
+                {
+                    startingRow--;
+
+                } 
+
+            }
 
         }
 
@@ -508,9 +503,6 @@ public class Terminal : IConsole
 
         public void SetPosition(int row, int col) 
         {
-            /* What do we do when staring row becomes negative? That's probably
-             *  at least a part of the cursor placement issues when the buffer
-             *  grows beyond the screen.*/
             row = Math.Max(row, 1);
             col = Math.Clamp(col, 1, terminal.BufferWidth);
 
@@ -634,13 +626,15 @@ public class Terminal : IConsole
             
             terminal.Buffer = terminal.buffer.Remove(Index, count);
 
+            SetPosition(Row, Column);
+
         }
         
         public void ClearRemaining()
         {
             terminal.Write($"{escapePrefix}K");
         
-            terminal.Buffer = terminal.buffer.Remove(Index, terminal.buffer.Length - Index);
+            terminal.Buffer = terminal.buffer.Remove(Index);
         
         } 
 
@@ -648,7 +642,7 @@ public class Terminal : IConsole
         {
             terminal.Write($"{escapePrefix}2J");
 
-            terminal.Buffer = terminal.buffer.Clear();
+            terminal.buffer = string.Empty;
 
         }
 
@@ -662,19 +656,11 @@ public class Terminal : IConsole
 
             }
 
+            terminal.Buffer = terminal.buffer.Insert(Index, str);
+
             Column += str.Length;
 
-            terminal.Buffer = terminal.buffer.Insert(Index - str.Length, str);
-
-            int endingRow = startingRow + 
-                (terminal.buffer.Length / terminal.BufferWidth);
-
-            if (endingRow >= Console.WindowHeight)
-            {
-                startingRow--;
-                terminal.RefreshBuffer();
-
-            }
+            SetPosition(Row, Column);
 
         }
 
@@ -694,7 +680,7 @@ public class Terminal : IConsole
              *  the indexes: */
             Row = 1;
             Column = 1;
-            terminal.buffer.Clear();
+            terminal.buffer = string.Empty;
 
             startingRow = GetAbsolutePosition().row;
 

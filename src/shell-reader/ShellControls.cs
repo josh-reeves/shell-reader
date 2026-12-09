@@ -1,4 +1,3 @@
-using System.Text;
 using ShellReader.Interfaces;
 
 namespace ShellReader;
@@ -9,7 +8,7 @@ public class ShellControls : IShellControls
     private int historyIndex;
     
     private int cursorIndex => cursor.Index - Reader.Prompt.Length;
-    private StringBuilder buffer => (StringBuilder)Reader.Terminal.Buffer; 
+    private string buffer => Reader.Terminal.Buffer as string ?? string.Empty; 
     private ITextCursor cursor => Reader.Terminal.Cursor;
 
     #endregion
@@ -63,16 +62,16 @@ public class ShellControls : IShellControls
 
     public virtual string Backspace(string input)
     {
+        if (string.IsNullOrEmpty(input) || cursorIndex <= 0)
+        {
+            return input;
+
+        }
+
         if (cursorIndex > 0)
         {
             cursor.Advance(-1);
             cursor.DeleteCharacter();
-
-        }
-
-        if (string.IsNullOrEmpty(input) || cursorIndex <= 0)
-        {
-            return input;
 
         }
                 
@@ -288,7 +287,7 @@ public class ShellControls : IShellControls
 
         foreach (string sep in Reader.Separators)
         {
-            int index = buffer.ToString().IndexOf(sep, cursor.Index);
+            int index = buffer.IndexOf(sep, cursor.Index);
 
             if (index >= 0)
             {
@@ -316,7 +315,7 @@ public class ShellControls : IShellControls
 
         foreach (string sep in Reader.Separators)
         {
-            int index = buffer.ToString().LastIndexOf(sep, cursor.Index - 1);
+            int index = buffer.LastIndexOf(sep, cursor.Index - 1);
 
             if (index >= 0)
             {
