@@ -144,10 +144,17 @@ public class ShellReader : IShellReader
     public string? Read(string? prompt = null, bool isPassword = false)
     {
         string? input = string.Empty;
+        string temp = Prompt;
 
         IsPassword = isPassword;
 
-        Terminal.Write(prompt ?? Prompt);
+        if (prompt is not null)
+        {
+            Prompt = prompt;
+
+        }
+
+        Terminal.Write(Prompt);
 
         IsReading = true;
 
@@ -176,6 +183,8 @@ public class ShellReader : IShellReader
         }
 
         Terminal.WriteLine();
+
+        Prompt = temp;
 
         return input;
 
