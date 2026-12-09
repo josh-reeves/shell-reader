@@ -62,16 +62,16 @@ public class ShellControls : IShellControls
 
     public virtual string Backspace(string input)
     {
+        if (string.IsNullOrEmpty(input) || cursorIndex <= 0)
+        {
+            return input;
+
+        }
+
         if (cursorIndex > 0)
         {
             cursor.Advance(-1);
             cursor.DeleteCharacter();
-
-        }
-
-        if (string.IsNullOrEmpty(input) || cursorIndex <= 0)
-        {
-            return input;
 
         }
                 
