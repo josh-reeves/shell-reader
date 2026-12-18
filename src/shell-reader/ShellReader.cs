@@ -197,7 +197,8 @@ public class ShellReader : IShellReader
 public class Terminal : IConsole
 {
     #region Fields
-    private const int DEFAULTBUFFERWIDTH = 80;
+    private const int DEFAULTBUFFERWIDTH = 80,
+                      DEFAULTBUFFERHEIGHT = 24;
     private const int STDINFILE = 0;
     private const int TCSANOW = 0;
     private const uint ICANON = 0x00000002;
@@ -205,24 +206,46 @@ public class Terminal : IConsole
 
     private readonly TextCursor cursor;
 
+    private int bufferWidth,
+                bufferHeight,
+                scrollTop;
     private string buffer;
+
+    private char[] screenBuffer;
 
     #endregion
 
     #region Constructor(s)
     public Terminal()
     {
-        cursor = new TextCursor(this);
+        bufferWidth = Console.WindowWidth;
+        bufferHeight = Console.WindowHeight;
         buffer = string.Empty;
 
-        BufferWidth = Console.WindowWidth;
+        cursor = new TextCursor(this);
+
+        screenBuffer = new char[BufferWidth * BufferHeight];
 
     }
 
     #endregion
 
     #region Properties
-    public int BufferWidth { get; private set; }
+    public int BufferWidth
+    {
+        get => cursor.IsVirtual ? DEFAULTBUFFERWIDTH : bufferWidth;
+
+        private set => bufferWidth = value;
+
+    }
+
+    public int BufferHeight
+    {
+        get => cursor.IsVirtual ? DEFAULTBUFFERHEIGHT : bufferHeight;
+
+        private set => bufferHeight = value;
+
+    }
 
     public object Buffer
     {
@@ -236,11 +259,25 @@ public class Terminal : IConsole
 
             }
 
-            int offset = Math.Max(buffer.Length - str.Length, 0);
-            
             buffer = str;
+            
+            int screenIndex = scrollTop * BufferWidth,
+                adjustedBufferLength = Math.Min(
+                    screenBuffer.Length, 
+                    screenBuffer.Length + 
+                        (buffer[screenIndex..].Length - screenBuffer.Length));
 
-            Console.Write(buffer[cursor.Index..] + new string(' ', offset + 1));
+            (int row, int col) = cursor.GetPosition();   
+            cursor.SetPosition(scrollTop + 1, 1);
+
+            Array.Clear(screenBuffer);
+            Array.Copy(buffer.ToArray(), screenIndex, screenBuffer, 0, 
+                adjustedBufferLength);
+
+            Console.Write(screenBuffer);
+            Console.Write(' ');
+            
+            cursor.SetPosition(row, col);
 
         }
 
@@ -298,19 +335,14 @@ public class Terminal : IConsole
         #region Fields
         private const char Escape = '\u001B';
 
-        private bool isVirtual;
         private int startingRow;
 
         private Terminal terminal;
 
         private (int row, int col) virtualCursor;
 
-        /* When the cursor moves to the end of the last line, the console
-         *  scrolls to make room for the new line. Padding the buffer length by
-         *  1 preempts this behavior and ensures that the cursor is positioned 
-         *  correctly: */
-        private int endingRow => startingRow + (terminal.buffer.Length + 1) / terminal.BufferWidth;
-        private string escapePrefix => $"{Escape}[";
+        private int endingRow => startingRow + terminal.buffer.Length / terminal.BufferWidth;
+        internal string escapePrefix => $"{Escape}[";
 
         #endregion
 
@@ -329,18 +361,7 @@ public class Terminal : IConsole
         #endregion
 
         #region Properties
-        public bool IsVirtual
-        {
-            get => isVirtual;
-
-            set
-            {
-                isVirtual = value;
-                terminal.BufferWidth = DEFAULTBUFFERWIDTH;
-
-            }
-
-        }
+        public bool IsVirtual { get; set; }
 
         public int Column 
         { 
@@ -350,7 +371,7 @@ public class Terminal : IConsole
             {
                 virtualCursor.col = value;
 
-                if (virtualCursor.col > terminal.BufferWidth)
+                while (virtualCursor.col > terminal.BufferWidth)
                 {
                     Row += 1;
 
@@ -370,7 +391,7 @@ public class Terminal : IConsole
             {
                 virtualCursor.row = value;
 
-                if (endingRow > Console.WindowHeight)
+                if (endingRow > terminal.BufferHeight)
                 {
                     startingRow--;
 
@@ -444,7 +465,7 @@ public class Terminal : IConsole
                 char terminator = 'R';       
                 string dsr = string.Empty;
 
-                DateTime timeout = DateTime.Now.AddMilliseconds(100);
+                DateTime timeout = DateTime.Now.AddMilliseconds(50);
 
                 terminal.Write($"{escapePrefix}6n");
 
@@ -665,17 +686,28 @@ public class Terminal : IConsole
 
             }
 
-            terminal.Buffer = terminal.buffer.Insert(Index, str);
+            IEnumerable<string> chunks = str.Chunk(terminal.screenBuffer.Length).Select(c => new string(c));
 
-            Column += str.Length;
+            foreach(string chunk in chunks)
+            {
+                terminal.Buffer = terminal.buffer.Insert(Index, chunk);
 
-            SetPosition(Row, Column);
+                Column += chunk.Length;   
+
+                SetPosition(Row, Column);
+
+                terminal.scrollTop += chunk.Length / terminal.BufferWidth;
+                        
+            }
+
+            terminal.scrollTop = Math.Max(0, -(startingRow - 1));
 
         }
 
         public void WriteLine(string str)
         {
             startingRow = GetAbsolutePosition().row;
+            terminal.scrollTop = 0;
 
             terminal.Write(str);
 

@@ -8,6 +8,8 @@ public interface IConsole
     #region Properties
     public int BufferWidth { get; }
 
+    public int BufferHeight { get; }
+
     public object Buffer { get; }
 
     public ITextCursor Cursor { get; }
