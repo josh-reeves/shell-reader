@@ -349,13 +349,14 @@ public class Terminal : IConsole
         #region Constructor(s)
         public TextCursor(IConsole parent)
         {
-            startingRow = GetAbsolutePosition().row;
             terminal = (Terminal)parent;
 
             virtualCursor = (1, 1);
 
             IsVirtual = Console.IsInputRedirected;
-            
+
+            startingRow = GetAbsolutePosition().row;
+
         }
 
         #endregion
