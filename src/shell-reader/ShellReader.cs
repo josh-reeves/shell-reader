@@ -264,9 +264,7 @@ public class Terminal : IConsole
             
             int screenIndex = scrollTop * BufferWidth,
                 adjustedBufferLength = Math.Min(
-                    screenBuffer.Length, 
-                    screenBuffer.Length + 
-                        (buffer.Length - screenIndex - screenBuffer.Length));
+                    screenBuffer.Length, buffer.Length - screenIndex);
 
             (int row, int col) = cursor.GetPosition();   
             cursor.SetPosition(scrollTop + 1, 1);
@@ -375,7 +373,7 @@ public class Terminal : IConsole
 
                 while (virtualCursor.col > terminal.BufferWidth)
                 {
-                    Row += 1;
+                    Row++;
 
                     virtualCursor.col -= terminal.BufferWidth;
 
