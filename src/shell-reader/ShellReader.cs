@@ -388,7 +388,7 @@ public class Terminal : IConsole
 
             private set
             {
-                if (terminal.BufferHeight < endingRow || terminal.buffer.Length > terminal.bufferHeight)
+                if (terminal.BufferHeight < endingRow || terminal.buffer.Length > terminal.screenBuffer.Length)
                 {
                     startingRow -= value - Row;
 
