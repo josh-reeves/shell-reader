@@ -340,7 +340,7 @@ public class Terminal : IConsole
 
         private (int row, int col) virtualCursor;
 
-        private int endingRow => startingRow + terminal.buffer.Length / terminal.BufferWidth;
+        private int endingRow => startingRow + 1 + terminal.buffer.Length / terminal.BufferWidth;
         internal string escapePrefix => $"{Escape}[";
 
         #endregion
@@ -354,7 +354,7 @@ public class Terminal : IConsole
 
             IsVirtual = Console.IsInputRedirected;
 
-            startingRow = GetAbsolutePosition().row;
+            startingRow = GetAbsolutePosition().row - 1;
 
         }
 
@@ -371,11 +371,10 @@ public class Terminal : IConsole
             {
                 virtualCursor.col = value;
 
-                while (virtualCursor.col > terminal.BufferWidth)
+                if (virtualCursor.col > terminal.BufferWidth)
                 {
-                    Row++;
-
-                    virtualCursor.col -= terminal.BufferWidth;
+                    Row += virtualCursor.col / terminal.bufferWidth;
+                    virtualCursor.col %= terminal.BufferWidth;
 
                 }
                 
@@ -389,13 +388,15 @@ public class Terminal : IConsole
 
             private set
             {
-                virtualCursor.row = value;
-
-                if (endingRow > terminal.BufferHeight)
+                if (terminal.BufferHeight < endingRow || terminal.buffer.Length > terminal.bufferHeight)
                 {
-                    startingRow--;
+                    startingRow -= value - Row;
 
                 } 
+
+                virtualCursor.row = value;
+
+                terminal.scrollTop = Math.Max(0, -startingRow);
 
             }
 
@@ -540,11 +541,11 @@ public class Terminal : IConsole
              *  methods. This means that output from other programs cannot be
              *  reliably tracked. As a result, the cursor's line coordinates are
              *  based on the current line at the point the cursor is used:*/
-            row += startingRow - 1;
+            row += startingRow;
 
             terminal.Write($"{escapePrefix}{row};{col}H");
 
-            Row = row - (startingRow - 1);
+            Row = row - startingRow;
             Column = col;
 
         }
@@ -686,28 +687,24 @@ public class Terminal : IConsole
 
             }
 
-            IEnumerable<string> chunks = str.Chunk(terminal.screenBuffer.Length).Select(c => new string(c));
+            IEnumerable<string> chunks = str.Chunk(terminal.BufferWidth).Select(c => new string(c));
 
             foreach(string chunk in chunks)
             {
                 terminal.Buffer = terminal.buffer.Insert(Index, chunk);
 
-                Column += chunk.Length;   
+                Column += chunk.Length;
 
                 SetPosition(Row, Column);
 
-                terminal.scrollTop += chunk.Length / terminal.BufferWidth;
-                        
-            }
-
-            terminal.scrollTop = Math.Max(0, -(startingRow - 1));
+            }   
 
         }
 
         public void WriteLine(string str)
         {
-            startingRow = GetAbsolutePosition().row;
-            terminal.scrollTop = 0;
+            startingRow = GetAbsolutePosition().row - 1;
+            terminal.scrollTop = Math.Max(0, -startingRow);
 
             terminal.Write(str);
 
@@ -723,7 +720,8 @@ public class Terminal : IConsole
             Column = 1;
             terminal.buffer.Clear();
 
-            startingRow = GetAbsolutePosition().row;
+            startingRow = GetAbsolutePosition().row - 1;
+            terminal.scrollTop = Math.Max(0, -startingRow);
 
         }
 

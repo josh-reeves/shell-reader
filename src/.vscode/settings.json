@@ -1,3 +1,6 @@
 {
-    "dotnet.defaultSolution": "ShellReader.slnx"
+    "dotnet.defaultSolution": "ShellReader.slnx",
+    "editor.scrollbar.verticalScrollbarSize": 8,
+    "editor.scrollbar.horizontalScrollbarSize": 8
+    
 }
